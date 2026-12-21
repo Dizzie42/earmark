@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- build.ps1 sets EarmarkNet to the newest SDK you have installed (8+). A plain TargetFramework
+         override on the command line doesn't reach NuGet restore, so it goes through this property. -->
+    <EarmarkNet Condition="'$(EarmarkNet)' == ''">8</EarmarkNet>
+    <TargetFramework>net$(EarmarkNet).0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Earmark</AssemblyName>
+    <RootNamespace>Earmark</RootNamespace>
+    <ApplicationIcon>Assets\earmark.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks> <!-- UiWatchdog reads the window thread's stack -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <!-- Local speech-to-text for Lyrics (CPU runtime). -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <!-- Synced lyrics: delayed playback to your speakers. -->
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\player-bridge.js" LogicalName="player-bridge.js" />
+    <EmbeddedResource Include="Web\library-skin.js" LogicalName="library-skin.js" />
+    <EmbeddedResource Include="Web\read-ahead-bridge.js" LogicalName="read-ahead-bridge.js" />
+    <Resource Include="Assets\earmark.ico" />
+    <Resource Include="Assets\logo.png" />
+  </ItemGroup>
+
+</Project>

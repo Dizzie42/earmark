@@ -1,0 +1,813 @@
+<Window x:Class="Earmark.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Earmark" Width="1280" Height="820" MinWidth="960" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Fore}"
+        FontFamily="Segoe UI" Icon="Assets/earmark.ico">
+
+  <Window.TaskbarItemInfo>
+    <TaskbarItemInfo x:Name="Taskbar" Description="Earmark">
+      <TaskbarItemInfo.ThumbButtonInfos>
+        <ThumbButtonInfo x:Name="ThumbBack" Description="Back 30 seconds" Click="ThumbBack_Click"/>
+        <ThumbButtonInfo x:Name="ThumbPlay" Description="Play" Click="ThumbPlay_Click"/>
+        <ThumbButtonInfo x:Name="ThumbFwd" Description="Forward 30 seconds" Click="ThumbFwd_Click"/>
+      </TaskbarItemInfo.ThumbButtonInfos>
+    </TaskbarItemInfo>
+  </Window.TaskbarItemInfo>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="230"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- ===== Sidebar ===== -->
+    <Border Background="{StaticResource Side}" Padding="10,16,10,12">
+      <DockPanel LastChildFill="False">
+        <StackPanel DockPanel.Dock="Top">
+          <StackPanel Orientation="Horizontal" Margin="10,0,0,26">
+            <Image Source="Assets/logo.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <TextBlock Text="Earmark" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <!-- Drag a tab to reorder; the order is saved. -->
+          <StackPanel x:Name="NavList">
+            <RadioButton x:Name="NavLibrary" Style="{StaticResource NavItem}" Tag="&#xE8F1;" Content="Library" IsChecked="True" Click="NavLibrary_Click"/>
+            <RadioButton x:Name="NavPlayer" Style="{StaticResource NavItem}" Tag="&#xE8D6;" Content="Now Playing" Click="NavPlayer_Click"/>
+            <RadioButton x:Name="NavRecent" Style="{StaticResource NavItem}" Tag="&#xE81C;" Content="Recently Played" Click="NavRecent_Click"/>
+            <RadioButton x:Name="NavRecaps" Style="{StaticResource NavItem}" Tag="&#xE8BD;" Content="Recaps" Click="NavRecaps_Click"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <ToggleButton x:Name="DarkToggle" Style="{StaticResource SideToggle}" Tag="&#xE708;" Content="Dark Mode" Click="DarkToggle_Click"
+                        ToolTip="Show Audible's pages in dark mode"/>
+          <Button Style="{StaticResource SideButton}" Tag="&#xE7E8;" Content="Sign out" Click="SignOut_Click"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- ===== Content: library browser + player (only one visible at a time) ===== -->
+    <Grid Grid.Column="1">
+      <Grid x:Name="LibraryView">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="48"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="10,6,0,6">
+          <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back" Click="Back_Click" IsEnabled="False"/>
+          <Button x:Name="ForwardBtn" Style="{StaticResource IconButton}" Content="&#xE72A;" ToolTip="Forward" Click="Forward_Click" IsEnabled="False"/>
+          <Button Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Reload" Click="Reload_Click"/>
+          <TextBlock x:Name="LibraryTitle" Text="Library" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </StackPanel>
+        <wv2:WebView2 x:Name="LibraryWeb" Grid.Row="1"/>
+      </Grid>
+
+      <!-- Now Playing: the player on top, the lyrics below, over the cover's colour. Drag the handle between
+           them to resize; the chevron in the lyrics header tucks the player away (lyrics only). -->
+      <Grid x:Name="PlayerView" Visibility="Hidden">
+        <Grid x:Name="NowPlayingPanel" Background="#1C1C24" Visibility="Collapsed" SizeChanged="NowPlaying_SizeChanged">
+          <Grid.RowDefinitions>
+            <RowDefinition x:Name="PlayerRow" Height="300"/>
+            <RowDefinition x:Name="SplitterRow" Height="14"/>
+            <RowDefinition x:Name="CatchUpRow" Height="Auto"/>
+            <RowDefinition x:Name="LyricsRow" Height="*"/>
+          </Grid.RowDefinitions>
+
+          <!-- Player -->
+          <Grid x:Name="PlayerSection" Margin="40,26,40,6" SizeChanged="PlayerSection_SizeChanged">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="CoverBox" Width="220" Height="220" CornerRadius="12" Background="#33FFFFFF" VerticalAlignment="Center">
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity="0.45" Color="Black"/>
+              </Border.Effect>
+              <Image x:Name="CardCover" Stretch="UniformToFill"/>
+            </Border>
+            <StackPanel x:Name="InfoPanel" Grid.Column="1" VerticalAlignment="Center" Margin="32,0,0,0">
+              <TextBlock x:Name="NowPlayingLabel" Text="NOW PLAYING" FontSize="11" FontWeight="SemiBold" Foreground="#C8BEC0"/>
+              <TextBlock x:Name="CardTitle" FontSize="30" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,6,0,0"/>
+              <TextBlock x:Name="CardAuthor" FontSize="14" Foreground="#D3C6C8" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+              <TextBlock x:Name="CardChapter" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,16,0,8"/>
+              <StackPanel x:Name="CardTimes" MaxWidth="640" HorizontalAlignment="Stretch">
+                <ProgressBar x:Name="CardProgress" Height="4" Minimum="0" Maximum="1"
+                             Foreground="{StaticResource Accent}" Background="#38FFFFFF" BorderThickness="0"/>
+                <Grid Margin="0,6,0,0">
+                  <TextBlock x:Name="CardElapsed" FontSize="12" Foreground="#C8BEC0" HorizontalAlignment="Left"/>
+                  <TextBlock x:Name="CardLeft" FontSize="12" Foreground="#C8BEC0" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="CardRemaining" FontSize="12" Foreground="#C8BEC0" HorizontalAlignment="Right"/>
+                </Grid>
+              </StackPanel>
+              <WrapPanel x:Name="CardButtons" Margin="-8,10,0,0">
+                <Button x:Name="CardSpeedBtn" Style="{StaticResource TextButton}" Content="1.0x Speed" ToolTip="Playback speed"
+                        Click="SpeedBtn_Click" Margin="0,0,6,0"/>
+                <Button x:Name="ChaptersBtn" Style="{StaticResource TextButton}" Content="Chapters" Click="ChaptersBtn_Click" Margin="0,0,6,0"/>
+                <Button Style="{StaticResource TextButton}" Content="Audible"
+                        ToolTip="Open Audible's own player in its own window (bookmarks, clips, its chapter list)" Click="AudiblePage_Click"/>
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+
+          <Popup x:Name="ChaptersPopup" PlacementTarget="{Binding ElementName=ChaptersBtn}" Placement="Bottom"
+                 StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+            <Border Style="{StaticResource PopupPanel}" Width="340">
+              <StackPanel>
+                <TextBlock Text="Chapters" Foreground="{StaticResource Sub}" FontSize="12" Margin="10,0,0,6"/>
+                <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="ChaptersList">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource MenuRow}" Tag="{Binding Start}" Click="ChapterRow_Click">
+                          <Grid Width="290">
+                            <TextBlock Text="{Binding Title}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" Margin="0,0,56,0"/>
+                            <TextBlock Text="{Binding Length}" Foreground="{StaticResource Sub}" FontSize="11"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </Border>
+          </Popup>
+
+          <!-- Drag to resize the player; double-click to tuck it away -->
+          <GridSplitter x:Name="PlayerSplitter" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Cursor="SizeNS" Focusable="False"
+                        DragCompleted="PlayerSplitter_DragCompleted" MouseDoubleClick="PlayerSplitter_MouseDoubleClick"
+                        ToolTip="Drag to resize the player · double-click to hide it">
+            <GridSplitter.Template>
+              <ControlTemplate TargetType="GridSplitter">
+                <Border Background="Transparent">
+                  <Border x:Name="Grip" Width="56" Height="4" CornerRadius="2" Background="#38FFFFFF"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Grip" Property="Background" Value="#80FFFFFF"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </GridSplitter.Template>
+          </GridSplitter>
+
+          <!-- Catch-up: what to look for in this chapter, the last chapter's recap, the story so far (folds up) -->
+          <Border x:Name="CatchUpCard" Grid.Row="2" Margin="40,2,40,10" CornerRadius="14" Background="#47000000" Visibility="Collapsed">
+            <DockPanel Margin="14,10,12,10">
+              <DockPanel DockPanel.Dock="Top">
+                <WrapPanel VerticalAlignment="Center">
+                  <Button x:Name="CatchUpLookBtn" Style="{StaticResource Chip}" Tag="look" Content="What to look for" Click="CatchUpTab_Click"
+                          Margin="0,0,6,0" ToolTip="Spoiler-free things to keep an ear out for in this chapter (click again to fold it away)"/>
+                  <Button x:Name="CatchUpLastBtn" Style="{StaticResource Chip}" Tag="last" Content="Last chapter" Click="CatchUpTab_Click"
+                          Margin="0,0,6,0" ToolTip="A recap of the chapter before this one (click again to fold it away)"/>
+                  <Button x:Name="CatchUpStoryBtn" Style="{StaticResource Chip}" Tag="story" Content="Story so far" Click="CatchUpTab_Click"
+                          ToolTip="The whole story up to this chapter (click again to fold it away)"/>
+                </WrapPanel>
+              </DockPanel>
+              <ScrollViewer x:Name="CatchUpBody" MaxHeight="190" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                            Margin="2,10,0,0" Focusable="False">
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock x:Name="CatchUpHeading" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Sub}" Margin="0,0,0,6"
+                             TextTrimming="CharacterEllipsis"/>
+                  <StackPanel x:Name="CatchUpWorking" Orientation="Horizontal" Visibility="Collapsed" Margin="0,2,0,2">
+                    <Path Data="M 9,2 A 7,7 0 1 1 2,9" Stroke="{StaticResource Accent}" StrokeThickness="2" Width="18" Height="18"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center">
+                      <Path.RenderTransform>
+                        <RotateTransform/>
+                      </Path.RenderTransform>
+                      <Path.Triggers>
+                        <EventTrigger RoutedEvent="Loaded">
+                          <BeginStoryboard>
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                               From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </EventTrigger>
+                      </Path.Triggers>
+                    </Path>
+                    <TextBlock x:Name="CatchUpWorkingText" FontSize="14" Foreground="{StaticResource Sub}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock x:Name="CatchUpText" FontSize="15" LineHeight="23" Foreground="#E6E6E6" TextWrapping="Wrap"/>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+
+          <!-- Lyrics: live transcript of the narration -->
+          <Border x:Name="LyricsCard" Grid.Row="3" Margin="40,2,40,26" CornerRadius="16" Background="#47000000">
+            <Grid x:Name="LyricsView">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+
+              <DockPanel Margin="20,18,22,4">
+                <Button x:Name="LyricsOffBtn" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Stop lyrics"
+                        ToolTip="Stop writing out the narration (frees up your PC). You can turn lyrics back on here any time." Click="LyricsOff_Click" VerticalAlignment="Top"/>
+                <Button x:Name="PrepareBtn" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Transcribe whole book" Margin="0,0,8,0"
+                        VerticalAlignment="Top" Click="PrepareBtn_Click" Visibility="Collapsed"
+                        ToolTip="On for every book: in the background, Earmark transcribes the rest of the book and saves it, so lyrics are there wherever you skip to. Two more silent copies of the book help while it runs, so it finishes about three times sooner; they close when it's done. Click to turn it off for this book (lyrics then stay about 10 minutes ahead of you)."/>
+                <Button x:Name="RecapsBtn" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Recaps" Margin="0,0,8,0"
+                        VerticalAlignment="Top" Click="RecapsBtn_Click" ToolTip="Chapter recaps and spoiler-free threads to watch, written by the AI app on your PC"/>
+                <Button x:Name="CollapseBtn" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE70E;"
+                        ToolTip="Hide the player (lyrics only)" Click="CollapseBtn_Click" VerticalAlignment="Top" Margin="0,0,8,0"/>
+                <StackPanel>
+                  <TextBlock Text="Lyrics" FontSize="20" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="LyricsStatus" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                  <!-- Transcribe whole book: how far it's got -->
+                  <StackPanel x:Name="PrepareBar" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                    <ProgressBar x:Name="PrepareProgress" Width="220" Height="4" Minimum="0" Maximum="1" VerticalAlignment="Center"
+                                 Foreground="{StaticResource Accent}" Background="#33FFFFFF" BorderThickness="0"/>
+                    <TextBlock x:Name="PrepareText" FontSize="11" Foreground="{StaticResource Sub}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </StackPanel>
+              </DockPanel>
+
+              <ListBox x:Name="LyricsList" Grid.Row="1" Focusable="False" Background="Transparent" BorderThickness="0"
+                       PreviewMouseWheel="LyricsList_PreviewMouseWheel">
+                <ListBox.OpacityMask>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="Transparent" Offset="0"/>
+                    <GradientStop Color="Black" Offset="0.1"/>
+                    <GradientStop Color="Black" Offset="0.85"/>
+                    <GradientStop Color="Transparent" Offset="1"/>
+                  </LinearGradientBrush>
+                </ListBox.OpacityMask>
+                <ListBox.Template>
+                  <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer x:Name="Scroll" Focusable="False" CanContentScroll="False"
+                                  VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                      <ItemsPresenter Margin="{TemplateBinding Padding}"/>
+                    </ScrollViewer>
+                  </ControlTemplate>
+                </ListBox.Template>
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                          <ContentPresenter/>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock x:Name="Line" Text="{Binding Text}" FontSize="{DynamicResource LyricSize}" FontWeight="Bold" TextWrapping="Wrap"
+                               Margin="0,10" Foreground="#5CFFFFFF" Background="Transparent" Cursor="Hand"
+                               MouseLeftButtonUp="LyricLine_MouseLeftButtonUp"/>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                        <Setter TargetName="Line" Property="Foreground" Value="White"/>
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding GapBefore}" Value="True">
+                        <Setter TargetName="Line" Property="Margin" Value="0,56,0,10"/>
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+
+              <TextBlock x:Name="LyricsEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                         TextAlignment="Center" FontSize="16" Foreground="{StaticResource Sub}" Visibility="Collapsed"
+                         TextWrapping="Wrap" MaxWidth="440" Margin="40,0"
+                         Text="The narration shows up here as soon as it's transcribed. The first lines take a few seconds; after that it stays ahead of you."/>
+
+              <StackPanel x:Name="LyricsSetup" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                <TextBlock Text="&#xE720;" FontFamily="{StaticResource Icons}" FontSize="44" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+                <TextBlock Text="Read along as you listen" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,8"/>
+                <TextBlock x:Name="LyricsSetupText" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource Sub}" FontSize="13"/>
+                <ProgressBar x:Name="ModelProgress" Height="4" Minimum="0" Maximum="1" Margin="0,18,0,0" Visibility="Collapsed"
+                             Foreground="{StaticResource Accent}" Background="#33FFFFFF" BorderThickness="0"/>
+                <Button x:Name="LyricsSetupBtn" Style="{StaticResource TextButton}" Foreground="White" Height="38" Padding="18,0"
+                        HorizontalAlignment="Center" Margin="0,18,0,0" Click="LyricsSetupBtn_Click"/>
+              </StackPanel>
+
+
+              <Button x:Name="FollowBtn" Grid.Row="1" Style="{StaticResource Chip}" Content="Back to current line"
+                      VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,24" Visibility="Collapsed"
+                      Click="FollowBtn_Click"/>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="48" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+          <TextBlock Text="Nothing playing" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,4" HorizontalAlignment="Center"/>
+          <TextBlock Text="Pick a book in your Library and hit Listen now." Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Recently played: Earmark's own list of books you've played here, most recent first -->
+      <Grid x:Name="RecentView" Visibility="Hidden" Background="{StaticResource Bg}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="40,28,40,16">
+          <TextBlock Text="Recently played" FontSize="26" FontWeight="Bold"/>
+          <TextBlock Text="Books you've played in Earmark, most recent first. Click one to pick up where you left off."
+                     Foreground="{StaticResource Sub}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <ItemsControl x:Name="RecentList" Margin="32,0,32,32">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Tag="{Binding}" Click="RecentBook_Click" Cursor="Hand" Margin="8" FocusVisualStyle="{x:Null}"
+                        ToolTip="{Binding Title}">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Remove from Recently played" Tag="{Binding}" Click="RecentRemove_Click"/>
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                  <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Card" Width="196" Padding="12" CornerRadius="10" Background="#181818">
+                        <StackPanel>
+                          <Grid Width="172" Height="172">
+                            <Border CornerRadius="8" Background="#2A2A2A">
+                              <TextBlock Text="&#xE8F1;" FontFamily="{StaticResource Icons}" FontSize="40" Foreground="#555555"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border CornerRadius="8">
+                              <Border.Background>
+                                <ImageBrush ImageSource="{Binding Cover, TargetNullValue={x:Null}}" Stretch="UniformToFill"/>
+                              </Border.Background>
+                            </Border>
+                            <Border x:Name="Badge" Background="{StaticResource Accent}" CornerRadius="10" Padding="8,2"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Visibility="Collapsed">
+                              <TextBlock Text="Now playing" FontSize="11" FontWeight="SemiBold" Foreground="#121212"/>
+                            </Border>
+                          </Grid>
+                          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"
+                                     MaxHeight="40" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+                          <TextBlock Text="{Binding Author}" FontSize="12" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                          <ProgressBar Value="{Binding Progress, Mode=OneWay}" Minimum="0" Maximum="1" Height="3" Margin="0,10,0,0"
+                                       Foreground="{StaticResource Accent}" Background="#33FFFFFF" BorderThickness="0"/>
+                          <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource Sub}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Card" Property="Background" Value="#262626"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                          <Setter TargetName="Badge" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Button.Template>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel x:Name="RecentEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+          <TextBlock Text="&#xE81C;" FontFamily="{StaticResource Icons}" FontSize="44" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+          <TextBlock Text="Nothing here yet" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,4" HorizontalAlignment="Center"/>
+          <TextBlock Text="Books show up here once you play them in Earmark." Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Recaps: chapters you've heard on the left (spinner while a recap is being written, check once it's in), the chosen one on the right -->
+      <Grid x:Name="RecapsView" Visibility="Hidden" Background="{StaticResource Bg}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="340"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+          <DockPanel Margin="18,26,14,10">
+            <DockPanel DockPanel.Dock="Top" Margin="6,0,0,4">
+              <Button x:Name="RecapsTabOptionsBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;"
+                      ToolTip="Recap settings" Click="RecapsTabOptions_Click"/>
+              <TextBlock Text="Recaps" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="RecapsTabInfo" DockPanel.Dock="Top" Foreground="{StaticResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="6,0,0,12"/>
+            <Border DockPanel.Dock="Top" Background="#1D1D21" BorderBrush="#2C2C33" BorderThickness="1" CornerRadius="10" Height="40" Padding="10,0">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource Icons}" Text="&#xE721;" Foreground="{StaticResource Sub}"
+                           VerticalAlignment="Center" Margin="2,0,8,0"/>
+                <Grid>
+                  <TextBlock x:Name="RecapsSearchHint" Text="Find a chapter, name or place" Foreground="#8F8F99" FontSize="13"
+                             VerticalAlignment="Center" IsHitTestVisible="False"/>
+                  <TextBox x:Name="RecapsSearch" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0"
+                           FontSize="13" VerticalAlignment="Center" TextChanged="RecapsSearch_TextChanged"
+                           AutomationProperties.Name="Find a chapter"/>
+                </Grid>
+              </DockPanel>
+            </Border>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,10,0,8">
+              <Button x:Name="RecapsHeardBtn" Style="{StaticResource Chip}" Content="Heard" Click="RecapsFilter_Click" Tag="heard"
+                      ToolTip="Chapters you've finished, and the one you're in"/>
+              <Button x:Name="RecapsAllBtn" Style="{StaticResource Chip}" Content="Whole book" Click="RecapsFilter_Click" Tag="all"
+                      ToolTip="Every chapter. Ones ahead of you stay locked until you open one."/>
+              <Button x:Name="RecapsTabNowBtn" Style="{StaticResource Chip}" Content="Story so far" Click="RecapNow_Click"
+                      ToolTip="The story up to the chapter you're in, plus a recap of every earlier chapter"/>
+            </WrapPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <ItemsControl x:Name="RecapsChapterList" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid>
+                      <TextBlock Text="{Binding Text}" Visibility="{Binding HeaderVis}" FontSize="11" FontWeight="Bold"
+                                 Foreground="{StaticResource Sub}" Margin="10,14,0,4"/>
+                      <Button Visibility="{Binding RowVis}" Tag="{Binding Start}" Click="RecapRow_Click" Style="{StaticResource RecapRow}"
+                              Background="{Binding Fill}" BorderBrush="{Binding Edge}" ToolTip="{Binding Tip}">
+                        <DockPanel>
+                          <Grid DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,10,0">
+                            <TextBlock Visibility="{Binding DoneVis}" FontFamily="{StaticResource Icons}" Text="&#xE73E;" FontSize="13"
+                                       Foreground="#8FBF7F" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Path Visibility="{Binding SpinVis}" Width="18" Height="18" Data="M 9,2 A 7,7 0 1 1 2,9" Stroke="{StaticResource Accent}"
+                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5">
+                              <Path.RenderTransform>
+                                <RotateTransform/>
+                              </Path.RenderTransform>
+                              <Path.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                  <BeginStoryboard>
+                                    <Storyboard>
+                                      <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                       From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                  </BeginStoryboard>
+                                </EventTrigger>
+                              </Path.Triggers>
+                            </Path>
+                            <Ellipse Visibility="{Binding MissingVis}" Width="10" Height="10" Stroke="#8F8F99" StrokeThickness="1.5"/>
+                            <Ellipse Visibility="{Binding NowVis}" Width="8" Height="8" Fill="{StaticResource Accent}"/>
+                            <TextBlock Visibility="{Binding LockVis}" FontFamily="{StaticResource Icons}" Text="&#xE72E;" FontSize="12"
+                                       Foreground="#8F8F99" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Grid>
+                          <TextBlock DockPanel.Dock="Right" Text="NOW" Visibility="{Binding NowVis}" FontSize="11" FontWeight="Bold"
+                                     Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                          <TextBlock Text="{Binding Text}" FontWeight="{Binding Weight}" Foreground="{Binding Ink}" FontSize="14"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <StackPanel Margin="48,40,48,32" MaxWidth="820" HorizontalAlignment="Left">
+            <TextBlock x:Name="RecapDetailWhere" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Sub}"/>
+            <TextBlock x:Name="RecapDetailTitle" FontSize="30" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,16"/>
+            <StackPanel x:Name="RecapDetailWorking" Orientation="Horizontal" Margin="0,0,0,14" Visibility="Collapsed">
+              <Path Data="M 9,2 A 7,7 0 1 1 2,9" Stroke="{StaticResource Accent}" StrokeThickness="2" Width="18" Height="18"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center">
+                <Path.RenderTransform>
+                  <RotateTransform/>
+                </Path.RenderTransform>
+                <Path.Triggers>
+                  <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                      <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                         From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/>
+                      </Storyboard>
+                    </BeginStoryboard>
+                  </EventTrigger>
+                </Path.Triggers>
+              </Path>
+              <TextBlock x:Name="RecapDetailWorkingText" FontSize="15" Foreground="{StaticResource Sub}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock x:Name="RecapDetailBody" FontSize="17" LineHeight="28" Foreground="#E2E2E7" TextWrapping="Wrap"/>
+            <StackPanel x:Name="RecapDetailWhoBox" Margin="0,22,0,0" Visibility="Collapsed">
+              <TextBlock Text="Who's who" FontSize="13" FontWeight="Bold" Foreground="#C9C9D1" Margin="0,0,0,10"/>
+              <ItemsControl x:Name="RecapDetailWho" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Width="300" Background="#1D1D21" CornerRadius="10" Padding="14,10" Margin="0,0,8,8">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Who}" FontSize="13" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Border x:Name="RecapDetailThreads" CornerRadius="14" Background="#24201A" BorderBrush="#5A4422" BorderThickness="1"
+                    Padding="20,16" Margin="0,22,0,0" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="THREADS TO WATCH" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                <TextBlock x:Name="RecapDetailThreadsBody" FontSize="15" Foreground="#E6E6E6" TextWrapping="Wrap" LineHeight="23" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+            <WrapPanel Margin="0,24,0,0">
+              <Button x:Name="RecapListenBtn" Style="{StaticResource AccentPill}" Content="Listen from here" Click="RecapListen_Click" Margin="0,0,10,0"/>
+              <Button x:Name="RecapRevealBtn" Style="{StaticResource TextButton}" Click="RecapReveal_Click" Margin="0,0,10,0">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock x:Name="RecapRevealIcon" FontFamily="{StaticResource Icons}" Text="&#xE890;" FontSize="14"
+                             VerticalAlignment="Center" Margin="0,0,7,0"/>
+                  <TextBlock x:Name="RecapRevealText" Text="Peek" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="RecapRedoBtn" Style="{StaticResource TextButton}" Content="Redo recap" Click="RecapRedo_Click" Margin="0,0,10,0"/>
+              <TextBlock x:Name="RecapDetailSource" FontSize="12" Foreground="#8F8F99" VerticalAlignment="Center"/>
+            </WrapPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+
+    <!-- ===== Now-playing bar ===== -->
+    <Border x:Name="Bar" Grid.Row="1" Grid.ColumnSpan="2" Height="92" Padding="16,0"
+            Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="3*" MinWidth="220"/>
+          <ColumnDefinition Width="4*"/>
+          <ColumnDefinition Width="3*" MinWidth="280"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Book -->
+        <DockPanel VerticalAlignment="Center" Background="Transparent" Cursor="Hand"
+                   MouseLeftButtonUp="NowInfo_MouseLeftButtonUp" ToolTip="Open the full player">
+          <Border Width="58" Height="58" Background="#282828" CornerRadius="4">
+            <Image x:Name="NowCover" Stretch="UniformToFill">
+              <Image.Clip>
+                <RectangleGeometry Rect="0,0,58,58" RadiusX="4" RadiusY="4"/>
+              </Image.Clip>
+            </Image>
+          </Border>
+          <StackPanel Margin="12,0,8,0" VerticalAlignment="Center">
+            <TextBlock x:Name="NowTitle" Text="Nothing playing" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="NowAuthor" FontSize="12" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+            <TextBlock x:Name="SyncStatus" FontSize="11" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Transport + scrubber -->
+        <StackPanel x:Name="Transport" Grid.Column="1" VerticalAlignment="Center" IsEnabled="False">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Button Style="{StaticResource IconButton}" Content="&#xE892;" ToolTip="Previous chapter" Click="Prev_Click"/>
+            <Button Style="{StaticResource IconButton}" ToolTip="Back 30 seconds" Click="Back30_Click" Padding="6,0" Margin="6,0,0,0">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE7A7;" FontSize="15" VerticalAlignment="Center"/>
+                <TextBlock Text="30" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="2,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="PlayBtn" Style="{StaticResource PlayButton}" Content="&#xE768;" ToolTip="Play / pause (Space)" Click="Play_Click" Margin="12,0"/>
+            <Button Style="{StaticResource IconButton}" ToolTip="Forward 30 seconds" Click="Fwd30_Click" Padding="6,0" Margin="0,0,6,0">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="30" FontFamily="Segoe UI" FontSize="11" FontWeight="SemiBold" Margin="0,0,2,0" VerticalAlignment="Center"/>
+                <TextBlock Text="&#xE7A6;" FontSize="15" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource IconButton}" Content="&#xE893;" ToolTip="Next chapter" Click="Next_Click"/>
+          </StackPanel>
+          <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="60"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="60"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Elapsed" Text="0:00" FontSize="11" Foreground="{StaticResource Sub}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <Slider x:Name="Scrubber" Grid.Column="1" Style="{StaticResource SlimSlider}" Minimum="0" Maximum="1"
+                    PreviewMouseLeftButtonDown="Scrubber_PreviewMouseLeftButtonDown"
+                    PreviewMouseLeftButtonUp="Scrubber_PreviewMouseLeftButtonUp"
+                    LostMouseCapture="Scrubber_LostMouseCapture"
+                    ValueChanged="Scrubber_ValueChanged"/>
+            <TextBlock x:Name="Remaining" Grid.Column="2" Text="--:--" FontSize="11" Foreground="{StaticResource Sub}"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </Grid>
+          <TextBlock x:Name="ChapterInfo" FontSize="11" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Speed, sleep, volume -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="LyricsBtn" Style="{StaticResource IconButton}" Content="&#xE720;" ToolTip="Show or hide lyrics" Click="LyricsBtn_Click" Margin="0,0,6,0"/>
+          <Button x:Name="SpeedBtn" Style="{StaticResource TextButton}" Content="1.0x" ToolTip="Playback speed" Click="SpeedBtn_Click" Margin="0,0,6,0"/>
+          <Button x:Name="SleepBtn" Style="{StaticResource IconButton}" ToolTip="Sleep timer" Click="SleepBtn_Click" Padding="8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE708;" FontSize="15" VerticalAlignment="Center"/>
+              <TextBlock x:Name="SleepLabel" FontFamily="Segoe UI" FontSize="11" Margin="5,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="MuteBtn" Style="{StaticResource IconButton}" Content="&#xE767;" ToolTip="Mute" Click="Mute_Click" Margin="6,0,0,0"/>
+          <Slider x:Name="VolumeSlider" Style="{StaticResource SlimSlider}" Width="100" Minimum="0" Maximum="1"
+                  VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged"/>
+          <Button Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Audible's own player, in its own window" Click="AudiblePage_Click" Margin="8,0,0,0"/>
+        </StackPanel>
+
+        <!-- Speed popup -->
+        <Popup x:Name="SpeedPopup" PlacementTarget="{Binding ElementName=SpeedBtn}" Placement="Top"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Style="{StaticResource PopupPanel}" Width="290">
+            <StackPanel>
+              <DockPanel>
+                <TextBlock x:Name="SpeedValue" DockPanel.Dock="Right" Text="1.00x" FontWeight="SemiBold" Foreground="White"/>
+                <TextBlock Text="Playback speed" Foreground="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center"/>
+              </DockPanel>
+              <DockPanel Margin="0,10,0,8">
+                <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE738;" ToolTip="Slower" Click="SpeedDown_Click"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE710;" ToolTip="Faster" Click="SpeedUp_Click"/>
+                <Slider x:Name="SpeedSlider" Style="{StaticResource SlimSlider}" Minimum="0.5" Maximum="3.5"
+                        TickFrequency="0.05" IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="6,0"
+                        ValueChanged="SpeedSlider_ValueChanged"/>
+              </DockPanel>
+              <WrapPanel HorizontalAlignment="Center">
+                <Button Style="{StaticResource Chip}" Content="0.75x" Tag="0.75" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="1x" Tag="1" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="1.25x" Tag="1.25" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="1.5x" Tag="1.5" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="1.75x" Tag="1.75" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="2x" Tag="2" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="2.5x" Tag="2.5" Click="SpeedPreset_Click"/>
+                <Button Style="{StaticResource Chip}" Content="3x" Tag="3" Click="SpeedPreset_Click"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Popup>
+
+        <!-- Chapter recap: slides up across the bottom, just above the bar, when a chapter ends -->
+        <Popup x:Name="RecapPopup" Placement="Custom" PlacementTarget="{Binding ElementName=Bar}"
+               StaysOpen="True" AllowsTransparency="True" PopupAnimation="None">
+          <Border x:Name="RecapCard" Width="900" CornerRadius="18" Background="#E01A1A20" BorderBrush="#26FFFFFF"
+                  BorderThickness="1" Margin="0,0,0,14" Padding="0">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="34" ShadowDepth="8" Opacity="0.5" Color="Black"/>
+            </Border.Effect>
+            <Border.RenderTransform>
+              <TranslateTransform x:Name="RecapSlide" Y="0"/>
+            </Border.RenderTransform>
+            <Grid>
+              <!-- a slim accent edge so it catches your eye without shouting -->
+              <Border Width="4" HorizontalAlignment="Left" CornerRadius="18,0,0,18" Background="{StaticResource Accent}" Opacity="0.85"/>
+              <Grid Margin="28,18,14,20">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition x:Name="ThreadsColumn" Width="0"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Text="CHAPTER RECAP" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                  <TextBlock x:Name="RecapPopupTitle" FontSize="20" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                  <ScrollViewer x:Name="RecapScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                      <TextBlock x:Name="RecapPopupBody" FontSize="16" Foreground="#EDEDED" TextWrapping="Wrap" LineHeight="25"/>
+                      <TextBlock x:Name="RecapPopupSource" FontSize="11" Foreground="{StaticResource Sub}" Margin="0,8,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+                  </ScrollViewer>
+                </StackPanel>
+                <Border x:Name="ThreadsSection" Grid.Column="1" BorderBrush="#22FFFFFF" BorderThickness="1,0,0,0"
+                        Margin="28,0,0,0" Padding="28,0,0,0" Visibility="Collapsed">
+                  <StackPanel>
+                    <TextBlock Text="THREADS TO WATCH" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                    <TextBlock x:Name="ThreadsChapter" FontSize="16" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" Margin="0,6,0,8"/>
+                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                      <TextBlock x:Name="ThreadsBody" FontSize="16" Foreground="#EDEDED" TextWrapping="Wrap" LineHeight="25"/>
+                    </ScrollViewer>
+                  </StackPanel>
+                </Border>
+                <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close"
+                        Height="30" MinWidth="30" FontSize="12" VerticalAlignment="Top" Margin="12,-4,0,0" Click="RecapPopupClose_Click"/>
+              </Grid>
+            </Grid>
+          </Border>
+        </Popup>
+
+        <!-- Recaps menu (from the lyrics header or the Recaps tab) -->
+        <Popup x:Name="RecapsPanel" PlacementTarget="{Binding ElementName=RecapsBtn}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Style="{StaticResource PopupPanel}" Width="420">
+            <StackPanel>
+              <TextBlock Text="Chapter recaps" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+              <TextBlock x:Name="RecapsInfo" FontSize="12" Foreground="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+
+              <StackPanel x:Name="AiMissing">
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Sub}"
+                           Text="An AI looks up each chapter online and writes a short recap that pops up when it ends, plus spoiler-free threads to watch in the next one. If a chapter isn't online, it uses your Lyrics transcript."/>
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="White" Margin="0,8,0,0"
+                           Text="This needs an AI app on this PC, signed in to your own account: Claude Code (a paid Claude plan) or Codex (any ChatGPT plan, even Free). Earmark can't find either one."/>
+                <WrapPanel Margin="0,6,0,0">
+                  <Button Style="{StaticResource Chip}" Content="Set up AI…" Click="AiSetupOpen_Click" Margin="0,0,6,0"/>
+                  <Button x:Name="CheckAiBtn" Style="{StaticResource Chip}" Content="Check again" Click="AiCheck_Click"/>
+                </WrapPanel>
+              </StackPanel>
+
+              <StackPanel x:Name="AiReady" Visibility="Collapsed">
+                <TextBlock x:Name="RecapEngineInfo" FontSize="12" Foreground="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <ToggleButton x:Name="RecapsToggle" Style="{StaticResource MenuToggle}" Tag="&#xE8BD;"
+                              Content="Pop up at the end of each chapter" Click="RecapsToggle_Click"/>
+                <ToggleButton x:Name="ThreadsToggle" Style="{StaticResource MenuToggle}" Tag="&#xE7B3;"
+                              Content="Threads to watch in the next chapter" Click="ThreadsToggle_Click"
+                              ToolTip="Spoiler-free: only people and questions you've already met"/>
+                <ToggleButton x:Name="ChimeToggle" Style="{StaticResource MenuToggle}" Tag="&#xE767;"
+                              Content="Soft chime when a recap pops up" Click="ChimeToggle_Click"/>
+                <ToggleButton x:Name="WholeBookToggle" Style="{StaticResource MenuToggle}" Tag="&#xE8F1;"
+                              Content="Look up the whole book in the background" Click="WholeBookToggle_Click"
+                              ToolTip="On: every chapter is looked up once, a few at a time (about 20 lookups for a long book). Off: only the chapters around where you are, which suits free plans with small limits."/>
+                <WrapPanel Margin="0,4,0,0">
+                  <Button x:Name="RecapNowBtn" Style="{StaticResource Chip}" Content="Recap so far" Click="RecapNow_Click" Margin="0,0,6,0"
+                          ToolTip="The story up to the chapter you're in, plus a recap of every earlier chapter (they fill in on the Recaps tab)"/>
+                  <Button Style="{StaticResource Chip}" Content="AI app…" Click="AiSetupOpen_Click" Margin="0,0,6,0"
+                          ToolTip="Which AI app writes recaps, and installing or signing in to one"/>
+                  <Button x:Name="SignInAiBtn" Style="{StaticResource Chip}" Content="Sign in" Click="AiSignInActive_Click"
+                          ToolTip="If recaps say the AI app isn't signed in: opens its sign-in in a terminal"/>
+                </WrapPanel>
+              </StackPanel>
+
+            </StackPanel>
+          </Border>
+        </Popup>
+
+        <!-- AI setup: which AI app writes recaps (install any, with their makers' own installers) -->
+        <Popup x:Name="AiSetupPopup" Placement="Center" StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Width="600" Background="#1C1C20" BorderBrush="#34343B" BorderThickness="1" CornerRadius="16" Padding="26,20,26,22" Margin="24">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.65"/>
+            </Border.Effect>
+            <StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close" Click="AiSetupClose_Click"
+                        VerticalAlignment="Top"/>
+                <TextBlock Text="AI for chapter recaps" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Sub}" Margin="0,8,0,16" LineHeight="19"
+                         Text="Optional. Earmark can write a recap of each chapter, spoiler-free &quot;what to look for&quot; notes and the story so far, using an AI app on this PC signed in to your own account. It runs on that account's plan: no extra charges. Everything else in Earmark works without one."/>
+              <ItemsControl x:Name="AiSetupList" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="#24242A" CornerRadius="12" Padding="6,8,12,8" Margin="0,0,0,10">
+                      <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                          <TextBlock Text="In use" Visibility="{Binding InUseVis}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+                                     FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                          <Button Style="{StaticResource Chip}" Content="Use this one" Click="AiUse_Click" Visibility="{Binding UseVis}" Margin="0,0,0,6"/>
+                          <Button Style="{StaticResource Chip}" Content="Sign in" Click="AiSignIn_Click" Visibility="{Binding InstalledVis}"
+                                  ToolTip="Opens its sign-in in a terminal"/>
+                        </StackPanel>
+                        <ToggleButton Style="{StaticResource MenuToggle}" Tag="&#xE8BD;" IsChecked="{Binding Checked, Mode=OneWay}"
+                                      IsEnabled="{Binding CanChoose}" Opacity="{Binding RowOpacity}" Click="AiChoice_Click"
+                                      AutomationProperties.Name="{Binding Title}">
+                          <StackPanel Width="380" Margin="0,2,6,2">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="White"/>
+                            <TextBlock Text="{Binding Plan}" FontSize="12" Foreground="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding Warning}" Visibility="{Binding WarnVis}" FontSize="12" Foreground="#F5C26B" TextWrapping="Wrap"
+                                       Margin="0,4,0,0"/>
+                            <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{Binding StatusInk}" Margin="0,4,0,0"/>
+                          </StackPanel>
+                        </ToggleButton>
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock x:Name="AiSetupNote" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,2,0,14" LineHeight="18"/>
+              <WrapPanel>
+                <Button x:Name="AiInstallBtn" Style="{StaticResource AccentPill}" Content="Install selected" Click="AiInstall_Click" Margin="0,0,10,0"/>
+                <Button x:Name="AiCheckBtn" Style="{StaticResource Chip}" Content="Check again" Click="AiCheck_Click" Margin="0,0,8,0"
+                        VerticalAlignment="Center"/>
+                <Button Style="{StaticResource Chip}" Content="Done" Click="AiSetupClose_Click" VerticalAlignment="Center"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Popup>
+
+        <!-- Sleep timer popup -->
+        <Popup x:Name="SleepPopup" PlacementTarget="{Binding ElementName=SleepBtn}" Placement="Top"
+               StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+          <Border Style="{StaticResource PopupPanel}" Width="200">
+            <StackPanel>
+              <TextBlock Text="Sleep timer" Foreground="{StaticResource Sub}" FontSize="12" Margin="10,0,0,6"/>
+              <Button Style="{StaticResource MenuRow}" Content="Off" Tag="0" Click="Sleep_Click"/>
+              <Button Style="{StaticResource MenuRow}" Content="15 minutes" Tag="15" Click="Sleep_Click"/>
+              <Button Style="{StaticResource MenuRow}" Content="30 minutes" Tag="30" Click="Sleep_Click"/>
+              <Button Style="{StaticResource MenuRow}" Content="45 minutes" Tag="45" Click="Sleep_Click"/>
+              <Button Style="{StaticResource MenuRow}" Content="1 hour" Tag="60" Click="Sleep_Click"/>
+              <Button Style="{StaticResource MenuRow}" Content="90 minutes" Tag="90" Click="Sleep_Click"/>
+            </StackPanel>
+          </Border>
+        </Popup>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
